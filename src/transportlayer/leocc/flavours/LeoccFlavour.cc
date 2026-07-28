@@ -186,10 +186,8 @@ void LeoccFlavour::receivedDataAck(uint32_t firstSeqAcked)
             conn->emit(lossRecoverySignal, 0);
             EV_INFO << "lossRecovery = false, m_packetConservation = false, state->snd_cwnd = " << state->snd_cwnd << "\n";
         }
-        else{
-            dynamic_cast<TcpPacedConnection*>(conn)->doRetransmit();
+        else
             conn->emit(lossRecoverySignal, state->snd_cwnd);
-        }
     }
 
     leoccMain();
@@ -805,8 +803,8 @@ void LeoccFlavour::rackLossDetected()
         conn->emit(recoveryPointSignal, state->recoveryPoint);
     }
 
-    if (pacedConn->doRetransmit())
-        restartRexmitTimer();
+    if (pacedConn->isRackTimerLossDetection())
+        pacedConn->sendPendingData();
 
     conn->emit(highRxtSignal, state->highRxt);
     if (state->lossRecovery)
@@ -836,17 +834,10 @@ void LeoccFlavour::receivedDuplicateAck()
                     state->snd_cwnd = pacedConn->getBytesInFlight() +
                             std::max(pacedConn->getLastAckedSackedBytes(), state->m_segmentSize);
                     state->m_packetConservation = true;
-                    pacedConn->doRetransmit();
                     conn->emit(recoveryPointSignal, state->recoveryPoint);
                 }
             }
 
-            if (state->sack_enabled) {
-                if (state->lossRecovery) {
-                    EV_INFO << "Retransmission sent during recovery, restarting REXMIT timer.\n";
-                    restartRexmitTimer();
-                }
-            }
             EV_DETAIL << " set cwnd=" << state->snd_cwnd << ", ssthresh=" << state->ssthresh << "\n";
             conn->emit(highRxtSignal, state->highRxt);
     }
