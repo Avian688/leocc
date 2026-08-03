@@ -48,7 +48,7 @@ struct LeoccFamilyStateVariables extends TcpTahoeRenoFamilyStateVariables
     uint32 m_nextRoundDelivered = 0;
     uint32 m_roundCount = 0;
     bool m_roundStart = false;
-    bool m_packetConservation = true;
+    bool m_packetConservation = false;
     
     simtime_t m_cycleStamp = 0;
     uint32_t m_cycleIndex = 0;

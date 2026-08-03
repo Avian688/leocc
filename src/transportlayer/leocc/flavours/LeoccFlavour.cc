@@ -426,7 +426,7 @@ void LeoccFlavour::updateRound()
         state->m_roundCount++;
         state->rtt_cnt_max_bw = 0;
         state->m_roundStart = true;
-        state->m_packetConservation = false;
+        // A model round boundary does not end TCP loss recovery.
 
         conn->emit(roundCountSignal, state->m_roundCount);
         conn->emit(nextRoundDeliveredSignal, state->m_nextRoundDelivered);
@@ -800,6 +800,7 @@ void LeoccFlavour::rackLossDetected()
         state->snd_cwnd = dynamic_cast<LeoccConnection *>(conn)->getBytesInFlight() +
                 std::max(pacedConn->getLastAckedSackedBytes(), state->m_segmentSize);
         state->m_packetConservation = true;
+        state->m_nextRoundDelivered = pacedConn->getDelivered();
         conn->emit(recoveryPointSignal, state->recoveryPoint);
     }
 
@@ -834,6 +835,7 @@ void LeoccFlavour::receivedDuplicateAck()
                     state->snd_cwnd = pacedConn->getBytesInFlight() +
                             std::max(pacedConn->getLastAckedSackedBytes(), state->m_segmentSize);
                     state->m_packetConservation = true;
+                    state->m_nextRoundDelivered = pacedConn->getDelivered();
                     conn->emit(recoveryPointSignal, state->recoveryPoint);
                 }
             }
