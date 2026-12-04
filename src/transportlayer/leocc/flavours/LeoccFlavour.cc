@@ -7,6 +7,7 @@
 #include <algorithm> // min,max
 
 #include "LeoccFlavour.h"
+#include "../../../applications/pingapp/LeoccPingApp.h"
 #include "../Leocc.h"
 #include "inet/transportlayer/tcp/flavours/TcpReno.h"
 
@@ -41,7 +42,6 @@ uint32_t makeDeterministicConnectionSeed(const TcpConnection *conn)
 #define MIN_REXMIT_TIMEOUT     0.2   // 1s
 #define MAX_REXMIT_TIMEOUT     240   // 2 * MSL (RFC 1122)
 
-double LeoccFlavour::PACING_GAIN_CYCLE[] = {1.25, 0.75, 1, 1, 1, 1, 1, 1};
 
 Register_Class(LeoccFlavour);
 
@@ -77,7 +77,7 @@ void LeoccFlavour::established(bool active)
     if(!state->m_isInitialized){
         // Keep probe phase randomness reproducible while separating flows.
         gen.seed(makeDeterministicConnectionSeed(conn));
-        dynamic_cast<LeoccConnection*>(conn)->changeIntersendingTime(0.0000001); //do not pace intial packets as RTT is unknown
+        dynamic_cast<TcpPacedConnection*>(conn)->changeIntersendingTime(0.0000001); //do not pace intial packets as RTT is unknown
 
         // LeoCC specific variables.
         state->reconfiguration_max_bw = 0;
@@ -245,7 +245,7 @@ void LeoccFlavour::rttMeasurementComplete(simtime_t tSent, simtime_t tAcked)
     conn->emit(srttSignal, srtt);
     conn->emit(rttvarSignal, rttvar);
     conn->emit(rtoSignal, rto);
-    conn->emit(connMinRttSignal, dynamic_cast<LeoccConnection*>(conn)->getMinRtt());
+    conn->emit(connMinRttSignal, dynamic_cast<TcpPacedConnection*>(conn)->getMinRtt());
 }
 
 void LeoccFlavour::updateModelAndState()
@@ -268,7 +268,7 @@ void LeoccFlavour::updateControlParameters()
 
 void LeoccFlavour::updateBottleneckBandwidth()
 {
-    LeoccConnection::RateSample rs = dynamic_cast<LeoccConnection*>(conn)->getRateSample();
+    TcpPacedConnection::RateSample rs = dynamic_cast<TcpPacedConnection*>(conn)->getRateSample();
     if(rs.m_delivered < 0 || rs.m_interval == 0) {
         return;
     }
@@ -291,7 +291,7 @@ void LeoccFlavour::updateBottleneckBandwidth()
 
 void LeoccFlavour::updateAckAggregation()
 {
-    LeoccConnection::RateSample rs = dynamic_cast<LeoccConnection*>(conn)->getRateSample();
+    TcpPacedConnection::RateSample rs = dynamic_cast<TcpPacedConnection*>(conn)->getRateSample();
     uint32_t expectedAcked;
     uint32_t extraAck;
     double epochProp;
@@ -342,7 +342,7 @@ void LeoccFlavour::checkCyclePhase()
 
 void LeoccFlavour::checkFullPipe()
 {
-    LeoccConnection::RateSample rs = dynamic_cast<LeoccConnection*>(conn)->getRateSample();
+    TcpPacedConnection::RateSample rs = dynamic_cast<TcpPacedConnection*>(conn)->getRateSample();
     if (state->m_isPipeFilled || !state->m_roundStart || rs.m_isAppLimited)
     {
         return;
@@ -377,7 +377,7 @@ void LeoccFlavour::checkDrain()
     }
 
     //Bytes in flight is per rtt
-    if (m_state == LeoccMode_t::LEOCC_DRAIN && dynamic_cast<LeoccConnection*>(conn)->getBytesInFlight() <= inFlight(1))
+    if (m_state == LeoccMode_t::LEOCC_DRAIN && dynamic_cast<TcpPacedConnection*>(conn)->getBytesInFlight() <= inFlight(1))
     {
         enterProbeBW();
     }
@@ -397,7 +397,7 @@ void LeoccFlavour::updateRTprop()
 
 void LeoccFlavour::checkProbeRTT()
 {
-    LeoccConnection::RateSample rs = dynamic_cast<LeoccConnection*>(conn)->getRateSample();
+    TcpPacedConnection::RateSample rs = dynamic_cast<TcpPacedConnection*>(conn)->getRateSample();
     if (m_state == LeoccMode_t::LEOCC_DYNAMIC_CRUISE && (state->m_minRttExpired || state->local_reconfiguration_trigger) && !state->m_idleRestart)
     {
         enterProbeRTT();
@@ -418,7 +418,7 @@ void LeoccFlavour::checkProbeRTT()
 
 void LeoccFlavour::updateRound()
 {
-    LeoccConnection::RateSample rs = dynamic_cast<LeoccConnection*>(conn)->getRateSample();
+    TcpPacedConnection::RateSample rs = dynamic_cast<TcpPacedConnection*>(conn)->getRateSample();
 
     if (rs.m_priorDelivered >= state->m_nextRoundDelivered)
     {
@@ -440,7 +440,7 @@ void LeoccFlavour::updateRound()
 
 bool LeoccFlavour::isNextCyclePhase()
 {
-    LeoccConnection::RateSample rs = dynamic_cast<LeoccConnection*>(conn)->getRateSample();
+    TcpPacedConnection::RateSample rs = dynamic_cast<TcpPacedConnection*>(conn)->getRateSample();
     bool isFullLength = (simTime() - state->m_cycleStamp) > state->m_minRtt;
     if (state->m_pacingGain == 1)
     {
@@ -530,11 +530,11 @@ void LeoccFlavour::enterProbeRTT()
 
 void LeoccFlavour::handleProbeRTT()
 {
-    LeoccConnection::RateSample rs = dynamic_cast<LeoccConnection*>(conn)->getRateSample();
-    uint32_t totalBytes = state->m_delivered + dynamic_cast<LeoccConnection*>(conn)->getBytesInFlight();
+    TcpPacedConnection::RateSample rs = dynamic_cast<TcpPacedConnection*>(conn)->getRateSample();
+    uint32_t totalBytes = state->m_delivered + dynamic_cast<TcpPacedConnection*>(conn)->getBytesInFlight();
     dynamic_cast<TcpPacedConnection*>(conn)->setAppLimited(totalBytes != 0 ? totalBytes : 1);
 
-    const uint32_t bytesInFlight = dynamic_cast<LeoccConnection*>(conn)->getBytesInFlight();
+    const uint32_t bytesInFlight = dynamic_cast<TcpPacedConnection*>(conn)->getBytesInFlight();
     if (state->m_probeRttDoneStamp == 0 && bytesInFlight <= probeRttCwnd())
     {
         state->m_probeRttDoneStamp = simTime() + state->m_probeRttDuration;
@@ -633,16 +633,16 @@ void LeoccFlavour::setPacingRate(double gain)
     rate *= (1.f - state->m_pacingMargin);
     uint32_t maxRate = 500000000; // 4Gbps
     rate = std::min(rate, maxRate);
-    if (!state->m_hasSeenRtt && dynamic_cast<LeoccConnection*>(conn)->getMinRtt() != SIMTIME_MAX)
+    if (!state->m_hasSeenRtt && dynamic_cast<TcpPacedConnection*>(conn)->getMinRtt() != SIMTIME_MAX)
     {
         initPacingRate();
     }
 
     //double pace = state->m_minRtt.dbl()/(((double)rate*state->m_lastRtt.dbl())/(double)state->m_segmentSize);
     double pace = (double)1/(((double)rate)/(double)state->m_segmentSize);
-    if ((state->m_isPipeFilled || pace < dynamic_cast<LeoccConnection*>(conn)->getPacingRate().dbl()) && rate > 0)
+    if ((state->m_isPipeFilled || pace < dynamic_cast<TcpPacedConnection*>(conn)->getPacingRate().dbl()) && rate > 0)
     {
-        dynamic_cast<LeoccConnection*>(conn)->changeIntersendingTime(pace);
+        dynamic_cast<TcpPacedConnection*>(conn)->changeIntersendingTime(pace);
         EV_INFO << " Setting pacing rate = " << pace << "\n";
     }
 }
@@ -654,7 +654,7 @@ void LeoccFlavour::setSendQuantum()
 
 void LeoccFlavour::setCwnd()
 {
-    LeoccConnection::RateSample rs = dynamic_cast<LeoccConnection*>(conn)->getRateSample();
+    TcpPacedConnection::RateSample rs = dynamic_cast<TcpPacedConnection*>(conn)->getRateSample();
     if (!rs.m_ackedSacked)
     {
         goto done;
@@ -685,7 +685,7 @@ done:
 
 bool LeoccFlavour::modulateCwndForRecovery()
 {
-    LeoccConnection::RateSample rs = dynamic_cast<LeoccConnection*>(conn)->getRateSample();
+    TcpPacedConnection::RateSample rs = dynamic_cast<TcpPacedConnection*>(conn)->getRateSample();
     if (rs.m_bytesLoss > 0)
     {
        state->snd_cwnd = std::max((int)state->snd_cwnd  - (int)rs.m_bytesLoss, (int)state->m_segmentSize);
@@ -694,7 +694,7 @@ bool LeoccFlavour::modulateCwndForRecovery()
 
     if (state->m_packetConservation)
     {
-       state->snd_cwnd = std::max(state->snd_cwnd , dynamic_cast<LeoccConnection*>(conn)->getBytesInFlight() + rs.m_ackedSacked);
+       state->snd_cwnd = std::max(state->snd_cwnd , dynamic_cast<TcpPacedConnection*>(conn)->getBytesInFlight() + rs.m_ackedSacked);
        EV_INFO << "modulateCwndForRecovery.  state->m_packetConservation = true. Setting cwnd to: " <<  state->snd_cwnd << "\n";
        //think its here
        return true;
@@ -725,7 +725,7 @@ void LeoccFlavour::initPacingRate()
     //}
 
     simtime_t rtt;
-    simtime_t connMinRtt = dynamic_cast<LeoccConnection*>(conn)->getMinRtt();
+    simtime_t connMinRtt = dynamic_cast<TcpPacedConnection*>(conn)->getMinRtt();
     if (connMinRtt != SIMTIME_MAX)
     {
         if (connMinRtt < 0.001){
@@ -744,7 +744,7 @@ void LeoccFlavour::initPacingRate()
     uint32_t nominalBandwidth = (state->snd_cwnd / rtt.dbl()); //* 8 / rtt.dbl());
     if((state->m_pacingGain * (double) nominalBandwidth) > 0){
         double pace = 1/((state->m_pacingGain *(double)nominalBandwidth)/(double)state->m_segmentSize);
-        dynamic_cast<LeoccConnection*>(conn)->changeIntersendingTime(pace);
+        dynamic_cast<TcpPacedConnection*>(conn)->changeIntersendingTime(pace);
     }
     m_maxBwFilter = MaxBandwidthFilter_t(state->m_bandwidthWindowLength, state->snd_cwnd / rtt.dbl(), 0);// * 8 / rtt.dbl(), 0);
 }
@@ -797,7 +797,7 @@ void LeoccFlavour::rackLossDetected()
         saveCwnd();
         state->lossRecovery = true;
         tcp_state = CA_RECOVERY;
-        state->snd_cwnd = dynamic_cast<LeoccConnection *>(conn)->getBytesInFlight() +
+        state->snd_cwnd = dynamic_cast<TcpPacedConnection *>(conn)->getBytesInFlight() +
                 std::max(pacedConn->getLastAckedSackedBytes(), state->m_segmentSize);
         state->m_packetConservation = true;
         state->m_nextRoundDelivered = pacedConn->getDelivered();
@@ -861,11 +861,29 @@ void LeoccFlavour::receivedDuplicateAck()
 
 }
 
+LeoccPingApp *LeoccFlavour::findPathProbe() const
+{
+    auto *host = conn->getTcpMain()->getParentModule();
+    for (int appIndex = 0; appIndex < host->getSubmoduleVectorSize("app"); ++appIndex) {
+        auto *probe = dynamic_cast<LeoccPingApp *>(host->getSubmodule("app", appIndex));
+        if (probe != nullptr && probe->probesPath(conn->getLocalAddress(), conn->getRemoteAddress()))
+            return probe;
+    }
+    return nullptr;
+}
+
 void LeoccFlavour::leoccMain()
 {
-    auto *leoccMain = dynamic_cast<tcp::Leocc *>(conn->getTcpMain());
-    global_reconfiguration_trigger = leoccMain->getReconfigurationState();
-    min_rtt_fluctuation = leoccMain->getMinRttFluctation();
+    if (auto *main = dynamic_cast<Leocc *>(conn->getTcpMain())) {
+        global_reconfiguration_trigger = main->getReconfigurationState();
+        min_rtt_fluctuation = main->getMinRttFluctation();
+    }
+    else {
+        if (pathProbe == nullptr)
+            pathProbe = findPathProbe();
+        global_reconfiguration_trigger = pathProbe != nullptr && pathProbe->getReconfigurationState();
+        min_rtt_fluctuation = pathProbe != nullptr ? pathProbe->getMinRttFluctuation() : SIMTIME_ZERO;
+    }
 
     state->m_delivered = dynamic_cast<TcpPacedConnection *>(conn)->getDelivered();
 

@@ -24,6 +24,8 @@
 #include <boost/random/uniform_int_distribution.hpp>
 #include <boost/random.hpp>
 namespace inet {
+
+class LeoccPingApp;
 namespace tcp {
 
 /**
@@ -40,7 +42,7 @@ class LeoccFlavour : public LeoccFamily
 
     static const uint8_t GAIN_CYCLE_LENGTH = 8;
 
-    static double PACING_GAIN_CYCLE[];
+    double PACING_GAIN_CYCLE[GAIN_CYCLE_LENGTH] = {1.25, 0.75, 1, 1, 1, 1, 1, 1};
 
     enum LeoccMode_t
     {
@@ -188,6 +190,8 @@ class LeoccFlavour : public LeoccFamily
     virtual uint32_t probeRttCwnd();
 
     virtual void leoccMain();
+    LeoccPingApp *findPathProbe() const;
+    LeoccPingApp *pathProbe = nullptr;
   public:
     /** Constructor */
     LeoccFlavour();

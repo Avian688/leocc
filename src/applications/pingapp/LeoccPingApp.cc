@@ -114,10 +114,10 @@ void LeoccPingApp::processPingResponse(int originatorId, int seqNo, Packet *pack
         pongReceived[idx] = true;
 
         simtime_t cur_time_ms = simTime();
-        bool global_reconfiguration_trigger = leoccMain->getReconfigurationState();
+        bool global_reconfiguration_trigger = getReconfigurationState();
         if (global_reconfiguration_trigger && reconfiguration_trigger_time_ms > 0 && cur_time_ms >= reconfiguration_trigger_time_ms + global_reconfiguration_trigger_duration) {
             std::cout << "\n TCP APP SETTING RECONFIGURATION STATE TO FALSE AT: " << simTime() << endl;
-            leoccMain->setReconfigurationState(false);
+            setReconfigurationState(false);
         }
 
         if (!min_rtt_fluctuation_collection && reconfiguration_trigger_time_ms > 0 && cur_time_ms >= reconfiguration_trigger_time_ms + reconfiguration_rtt_ms) {
@@ -145,7 +145,7 @@ void LeoccPingApp::processPingResponse(int originatorId, int seqNo, Packet *pack
         if(last_time > SIMTIME_ZERO) {
             if((simTime() - last_time) > reconfiguration_threshold) {
                 std::cout << "\n TCP APP SETTING RECONFIGURATION STATE TO TRUE AT: " << simTime() << endl;
-                leoccMain->setReconfigurationState(true);
+                setReconfigurationState(true);
                 reconfiguration_trigger_time_ms = cur_time_ms;
                 reconfiguration_rtt_ms = rtt;
             }
@@ -168,8 +168,26 @@ void LeoccPingApp::computePercentileRttRange(uint32_t percentile_low, uint32_t p
     std::sort(rtt_samples, rtt_samples + rtt_sample_count);
     reconfiguration_min_rtt  = rtt_samples[rtt_sample_count * percentile_low / 100];
     reconfiguration_max_rtt = rtt_samples[rtt_sample_count * percentile_high / 100];
-    simtime_t fluct = reconfiguration_max_rtt - reconfiguration_min_rtt;
-    leoccMain->setMinRttFluctation(fluct);
+    minRttFluctuation = reconfiguration_max_rtt - reconfiguration_min_rtt;
+    if (leoccMain != nullptr)
+        leoccMain->setMinRttFluctation(minRttFluctuation);
+}
+
+bool LeoccPingApp::probesPath(const L3Address& local, const L3Address& remote) const
+{
+    return !srcAddr.isUnspecified() && !destAddr.isUnspecified() && srcAddr == local && destAddr == remote;
+}
+
+bool LeoccPingApp::getReconfigurationState() const
+{
+    return leoccMain != nullptr ? leoccMain->getReconfigurationState() : reconfigurationState;
+}
+
+void LeoccPingApp::setReconfigurationState(bool active)
+{
+    reconfigurationState = active;
+    if (leoccMain != nullptr)
+        leoccMain->setReconfigurationState(active);
 }
 
 } // namespace inet

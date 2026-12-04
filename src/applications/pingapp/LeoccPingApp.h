@@ -25,7 +25,9 @@ namespace inet {
 class INET_API LeoccPingApp : public PingApp
 {
   protected:
-     tcp::Leocc* leoccMain;
+     tcp::Leocc *leoccMain = nullptr;
+     bool reconfigurationState = false;
+     simtime_t minRttFluctuation = SIMTIME_ZERO;
 
      simtime_t last_time;
      simtime_t reconfiguration_threshold;
@@ -48,6 +50,13 @@ class INET_API LeoccPingApp : public PingApp
      virtual void processPingResponse(int identifier, int seqNumber, Packet *packet) override;
 
      virtual void computePercentileRttRange(uint32_t percentile_low, uint32_t percentile_high);
+
+     void setReconfigurationState(bool active);
+
+  public:
+     bool probesPath(const L3Address& local, const L3Address& remote) const;
+     bool getReconfigurationState() const;
+     simtime_t getMinRttFluctuation() const { return minRttFluctuation; }
 };
 
 } // namespace inet
